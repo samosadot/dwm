@@ -1,0 +1,183 @@
+Apriori Algo
+
+# Apriori Algorithm Implementation Without Any Library Imports
+
+def load_dataset():
+    """Load custom dataset"""
+    dataset = [
+        ['Milk', 'Bread', 'Eggs'],
+        ['Milk', 'Bread'],
+        ['Milk', 'Eggs'],
+        ['Bread', 'Eggs'],
+        ['Milk', 'Bread', 'Eggs', 'Butter']
+    ]
+    return dataset
+
+
+def power_set(items):
+    """Generate all non-empty subsets of a list (like itertools.combinations)"""
+    subsets = []
+    n = len(items)
+    for r in range(1, n + 1):
+        subsets += combinations(items, r)
+    return subsets
+
+
+def combinations(items, r):
+    """Generate combinations of size r (manual itertools.combinations)"""
+    result = []
+    indices = list(range(r))
+    n = len(items)
+    while True:
+        subset = []
+        for i in range(r):
+            subset.append(items[indices[i]])
+        result.append(subset)
+
+        # Generate next combination
+        for i in range(r - 1, -1, -1):
+            if indices[i] != i + n - r:
+                break
+        else:
+            return result
+        indices[i] += 1
+        for j in range(i + 1, r):
+            indices[j] = indices[j - 1] + 1
+
+
+def get_support_count(dataset, itemset):
+    """Count transactions containing itemset"""
+    count = 0
+    for transaction in dataset:
+        transaction_set = set(transaction)
+        if itemset.issubset(transaction_set):
+            count += 1
+    return count
+
+
+def generate_candidates(prev_frequent, k):
+    """Generate candidate itemsets of size k"""
+    candidates = []
+    itemsets = list(prev_frequent.keys())
+
+    if k == 2:
+        for i in range(len(itemsets)):
+            for j in range(i + 1, len(itemsets)):
+                new_itemset = itemsets[i].union(itemsets[j])
+                if new_itemset not in candidates:
+                    candidates.append(new_itemset)
+    else:
+        for i in range(len(itemsets)):
+            for j in range(i + 1, len(itemsets)):
+                list1 = sorted(list(itemsets[i]))
+                list2 = sorted(list(itemsets[j]))
+                if list1[:k - 2] == list2[:k - 2]:
+                    new_itemset = set(list1).union(set(list2))
+                    if len(new_itemset) == k and new_itemset not in candidates:
+                        candidates.append(frozenset(new_itemset))
+    return candidates
+
+
+def get_frequent_itemsets(dataset, min_support_count):
+    """Generate all frequent itemsets"""
+    total_transactions = len(dataset)
+    print("Total Transactions:", total_transactions)
+    print("Minimum support count =", min_support_count, "\n")
+
+    # Count individual items
+    item_counts = {}
+    for transaction in dataset:
+        for item in transaction:
+            key = frozenset([item])
+            if key in item_counts:
+                item_counts[key] += 1
+            else:
+                item_counts[key] = 1
+
+    # L1
+    L1 = {}
+    for itemset, count in item_counts.items():
+        if count >= min_support_count:
+            L1[itemset] = count
+
+    frequent_itemsets = {1: L1}
+    k = 2
+
+    while (k - 1) in frequent_itemsets and frequent_itemsets[k - 1]:
+        Ck = generate_candidates(frequent_itemsets[k - 1], k)
+        if not Ck:
+            break
+
+        candidate_counts = {}
+        for candidate in Ck:
+            count = get_support_count(dataset, candidate)
+            candidate_counts[candidate] = count
+
+        Lk = {}
+        for itemset, count in candidate_counts.items():
+            if count >= min_support_count:
+                Lk[itemset] = count
+
+        if Lk:
+            frequent_itemsets[k] = Lk
+            k += 1
+        else:
+            break
+
+    return frequent_itemsets
+
+
+def generate_association_rules(frequent_itemsets, min_confidence=0.6):
+    """Generate strong association rules"""
+    strong_rules = []
+
+    for k in frequent_itemsets:
+        if k < 2:
+            continue
+        for itemset in frequent_itemsets[k]:
+            items = list(itemset)
+            subsets = power_set(items)
+
+            for antecedent in subsets:
+                if len(antecedent) >= len(items):
+                    continue
+                antecedent_set = frozenset(antecedent)
+                consequent_set = itemset - antecedent_set
+
+                if len(consequent_set) == 0:
+                    continue
+
+                antecedent_size = len(antecedent_set)
+                if (antecedent_size in frequent_itemsets and
+                        antecedent_set in frequent_itemsets[antecedent_size]):
+                    antecedent_support = frequent_itemsets[antecedent_size][antecedent_set]
+                    itemset_support = frequent_itemsets[len(itemset)][itemset]
+                    confidence = itemset_support / antecedent_support
+
+                    if confidence >= min_confidence:
+                        strong_rules.append((antecedent_set, consequent_set, confidence))
+
+    return strong_rules
+
+
+def main():
+    dataset = load_dataset()
+    min_support_ratio = 0.4  # 40%
+    min_support_count = int(len(dataset) * min_support_ratio)
+    min_confidence = 0.6
+
+    frequent_itemsets = get_frequent_itemsets(dataset, min_support_count)
+    print("\nFrequent Itemsets:")
+    for k in frequent_itemsets:
+        for itemset in frequent_itemsets[k]:
+            print(set(itemset), ": support =", frequent_itemsets[k][itemset])
+
+    strong_rules = generate_association_rules(frequent_itemsets, min_confidence)
+    print("\nStrong Association Rules:")
+    for rule in strong_rules:
+        antecedent, consequent, confidence = rule
+        print(set(antecedent), "->", set(consequent), "(confidence =", round(confidence * 100, 1), "%)")
+
+
+if __name__ == "__main__":
+    main()
